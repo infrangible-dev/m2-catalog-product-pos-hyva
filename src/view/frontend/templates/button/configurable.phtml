@@ -4,76 +4,67 @@ declare(strict_types=1);
 
 /**
  * @author      Andreas Knollmann
- * @copyright   2014-2024 Softwareentwicklung Andreas Knollmann
+ * @copyright   Copyright (c) 2014-2026 Softwareentwicklung Andreas Knollmann
  * @license     http://www.opensource.org/licenses/mit-license.php MIT
  */
 
+use Hyva\Theme\ViewModel\HyvaCsp;
 use Infrangible\CatalogProductPOS\Block\Button;
-use Magento\Framework\Escaper;
 
-/** @var Escaper $escaper */
 /** @var Button $block */
+/** @var HyvaCsp $hyvaCsp */
+
+$productId = $block->getProduct()?->getId();
 ?>
-
-<script id="catalog-product-pos-button-template" type="text/x-handlebars">
-    <button type="button"
-            title="{{buttonText}}"
-            class="btn btn-primary catalog-product-pos-button {{attributeCodeClass}} {{attributeValueClass}}"
-            id="product-button-pos"
-            onclick="window.location.href = '{{buttonUrl}}';">
-        <span class="hidden sm:block md:hidden lg:block">
-            {{buttonText}}
-        </span>
-    </button>
-    <?= $block->getChildHtml(); ?>
-</script>
-
+<div class="catalog-product-pos-button-box catalog-product-pos-hidden">
+    <a href="#" class="btn btn-primary catalog-product-pos-button" id="product-button-pos"></a>
+    <?= $block->getChildHtml() ?>
+</div>
 <script>
-    var posChildProductData = <?= /* @noEscape */ $block->getChildProductData(); ?>;
+    (() => {
+        const productId = '<?= /* @noEscape */ (int)$productId ?>';
+        const variants = <?= /* @noEscape */ $block->getChildProductData() ?>;
+        const buttonBox = document.querySelector('.catalog-product-pos-button-box');
+        const button = document.getElementById('product-button-pos');
+        const buttonClassName = button.className;
 
-    window.addEventListener('configurable-selection-changed', function(event) {
-        if (event.detail.candidates.length === 1) {
-            var selectedProductId = event.detail.productIndex;
-            var selectedProductData = posChildProductData[selectedProductId];
+        const setVisible = (element, isVisible) => {
+            if (element) {
+                element.classList.toggle('catalog-product-pos-hidden', !isVisible);
+            }
+        };
 
-            var posButtonBoxNode;
-            if (selectedProductData.isSaleable) {
-                posButtonBoxNode = document.querySelector('.box-tocart.catalog-product-pos-button-box');
-                if (posButtonBoxNode) {
-                    posButtonBoxNode.remove();
-                }
-                document.querySelector('[x-data="initQtyField()"]').style.display = 'block';
-                document.querySelector('#product-addtocart-button').style.display = 'flex';
-            } else {
-                document.querySelector('[x-data="initQtyField()"]').style.display = 'none';
-                document.querySelector('#product-addtocart-button').style.display = 'none';
+        window.addEventListener('configurable-selection-changed', (event) => {
+            if (String(event.detail.productId) !== productId) {
+                return;
+            }
 
-                if (selectedProductData.isNotSaleable && selectedProductData.showButton) {
-                    posButtonBoxNode = document.querySelector('.box-tocart.catalog-product-pos-button-box');
-                    if (! posButtonBoxNode) {
-                        posButtonBoxNode = document.createElement("div");
-                        posButtonBoxNode.classList.add('box-tocart');
-                        posButtonBoxNode.classList.add('catalog-product-pos-button-box');
-                        document.querySelector(".flex.mt-4.ml-auto.sm\\:mt-0").append(posButtonBoxNode);
-                    }
+            const candidates = event.detail.candidates || [];
+            const variant = candidates.length === 1 ? variants[candidates[0]] : undefined;
+            const isSaleable = !variant || variant.isSaleable;
+            const showButton = !isSaleable && variant.isNotSaleable && variant.showButton;
+            const addToCartButton = document.getElementById('product-addtocart-button');
+            const qtyInput = document.querySelector('input[name="qty"][form="product_addtocart_form"]');
 
-                    var template = Handlebars.compile(
-                        document.querySelector('#catalog-product-pos-button-template').innerHTML);
+            setVisible(addToCartButton, isSaleable);
+            <?php /* before Hyvä 1.4 a wrapper around the input is the component, afterwards the input itself */ ?>
+            setVisible(qtyInput && (qtyInput.closest('[x-data^="initQtyField"]') || qtyInput), isSaleable);
 
-                    var templateData = {
-                        buttonText: selectedProductData.buttonText,
-                        buttonUrl: selectedProductData.buttonUrl,
-                        attributeCodeClass: selectedProductData.attributeCodeClass,
-                        attributeValueClass: selectedProductData.attributeValueClass
-                    };
+            if (showButton) {
+                button.textContent = variant.buttonText || '';
+                button.setAttribute('href', variant.buttonUrl || '#');
+                button.className = [buttonClassName, variant.attributeCodeClass, variant.attributeValueClass]
+                    .filter(Boolean)
+                    .map((name, index) => index === 0 ? name : 'button-' + name)
+                    .join(' ');
 
-                    posButtonBoxNode.innerHTML = template(templateData);
-                } else {
-                    document.querySelector('.box-tocart.catalog-product-pos-button-box').remove();
+                if (addToCartButton) {
+                    addToCartButton.after(buttonBox);
                 }
             }
-        } else {
-            document.querySelector('#product-addtocart-button').style.display = 'flex';
-        }
-    });
+
+            setVisible(buttonBox, showButton);
+        });
+    })();
 </script>
+<?php $hyvaCsp->registerInlineScript() ?>
